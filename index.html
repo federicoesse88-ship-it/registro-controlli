@@ -16,7 +16,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,signInAnonymously,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getFirestore,collection,doc,addDoc,setDoc,deleteDoc,onSnapshot,query,orderBy,getDoc,getDocs,writeBatch} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-const firebaseConfig={apiKey:'AIzaSyBHOJeliXy_WNQOjwMQC6R6pWiag4uNfPds',authDomain:'registro-controlli.firebaseapp.com',projectId:'registro-controlli',storageBucket:'registro-controlli.firebasestorage.app',messagingSenderId:'984586834505',appId:'1:984586834505:web:4808eca17bcaf53d292598'};
+const firebaseConfig={apiKey:'AIzaSyBHOJeliXy_WNQOjwMQcR6pWiag4uNfPds',authDomain:'registro-controlli.firebaseapp.com',projectId:'registro-controlli',storageBucket:'registro-controlli.firebasestorage.app',messagingSenderId:'984586834505',appId:'1:984586834505:web:4808eca17bcaf53d292598'};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);const $=id=>document.getElementById(id),today=()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 // Collezioni v2 separate: l'archivio precedente resta intatto e non viene letto.
 const names={streets:'streets_v2',operators:'operators_v2',zones:'zones_v2',history:'history_v2',meta:'appMeta_v2'};const col=n=>collection(db,names[n]),ref=(n,id)=>doc(db,names[n],id);let streets=[],operators=[],zones=[],pending=null,deferredInstall=null;
