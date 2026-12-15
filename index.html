@@ -88,7 +88,7 @@ function dueTask(s,key,label,t){
  if(t?.lastCompletedDue===cur){rowsPush(s,{key,label,...t,due:cur,done:true,overdue:false});return}
  let interval=key==='BAT_AL'?24:key==='BAT_EM'?36:12,due=originalDue;
  while(due.slice(0,4)<selectedYear)due=addMonths(due,interval);
- if(due.slice(0,4)===selectedYear&&due<=cur)rowsPush(s,{key,label,...t,due,done:false,overdue:due<cur});
+ if((due.slice(0,4)===selectedYear&&due<=cur)||key==='BAT_AL'||key==='BAT_EM')rowsPush(s,{key,label,...t,due,done:false,overdue:due<cur});
 }
 function rowsPush(s,row){s.__rows.push(row)}
 function taskRows(s){
@@ -172,9 +172,12 @@ $('newFromList').onclick=()=>{$('streetsDialog').close();editStreet('')};
 async function showReport(id){
  let s=streets.find(x=>x.id===id);if(!s)return;
  let snap=await getDocs(col('history')),minYear=new Date().getFullYear()-3;
- let records=snap.docs.map(d=>d.data()).filter(r=>r.streetId===id&&r.key!=='ANAGRAFICA'&&Number(r.year)>=minYear).sort((a,b)=>(b.completedDate||'').localeCompare(a.completedDate||''));
+ let records=snap.docs.map(d=>d.data()).filter(r=>r.streetId===id&&r.key!=='ANAGRAFICA'&&Number(r.year)>=minYear);
+ // Mostra nel report anche le batterie attualmente inserite ma non ancora completate.
+ for(let key of ['BAT_AL','BAT_EM']){let t=s[key];if(t?.due)records.push({key,label:key==='BAT_AL'?'Batterie allarme':'Batterie emergenza',description:t.description||'',completedDate:'',due:normalizeMonth(t.due),operatorName:'',pending:true,year:Number(normalizeMonth(t.due).slice(0,4))})}
+ records.sort((a,b)=>(b.completedDate||b.due||'').localeCompare(a.completedDate||a.due||''));
  $('reportTitle').textContent='Report attività – '+s.name;$('reportPeriod').textContent=`Ultimi 4 anni (${minYear}–${new Date().getFullYear()})`;
- $('reportContent').innerHTML=records.length?records.map(r=>`<div class="operator"><span><b>${esc(r.label||r.key)}</b><div class="tag">${esc(r.completedDate||'Data non disponibile')} · ${esc(r.operatorName||'Operatore non indicato')}${r.description?' · '+esc(r.description):''}</div></span><span>✓</span></div>`).join(''):'<p class="empty">Nessuna attività completata negli ultimi 4 anni.</p>';
+ $('reportContent').innerHTML=records.length?records.map(r=>`<div class="operator"><span><b>${esc(r.label||r.key)}</b><div class="tag">${r.pending?'Da fare · Scadenza: '+esc(r.due):esc(r.completedDate||'Data non disponibile')+' · '+esc(r.operatorName||'Operatore non indicato')}${r.description?' · '+esc(r.description):''}</div></span><span>${r.pending?'○':'✓'}</span></div>`).join(''):'<p class="empty">Nessuna attività completata negli ultimi 4 anni.</p>';
  $('reportDialog').showModal();
 }
 $('export').onclick=async()=>{let y=new Date().getFullYear(),snap=await getDocs(col('history')),years=new Set([y]);snap.docs.forEach(d=>{if(d.data().year)years.add(Number(d.data().year))});$('exportYear').innerHTML=[...years].sort((a,b)=>b-a).map(v=>`<option>${v}</option>`).join('');$('exportDialog').showModal()};
