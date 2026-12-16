@@ -19,7 +19,7 @@ label{font-size:12px;color:#526170;display:block;margin-bottom:4px}.filters{disp
 </head>
 <body>
 <header><h1>Registro Controlli</h1><div class="bar"><button id="openStreets">📋 ELENCO VIE</button><button id="manageOps">👥 Operatori</button><button id="manageCategories">🏷️ Categorie</button><button id="addStreet" class="primary">＋ Aggiungi via</button><button id="quickAdd" class="primary">＋ Lavorazione</button></div><div class="status" id="status">Connessione in corso…</div></header>
-<main><section class="panel"><div class="filters"><div><label for="monthSelect">Mese</label><select id="monthSelect"></select></div><div><label for="yearSelect">Anno</label><select id="yearSelect"></select></div><div><label for="zone">Zona / giro</label><select id="zone"><option value="">Tutte le zone</option></select></div></div><div class="topbuttons" style="margin-top:10px"><button id="manageZones" class="small">Gestisci zone/giri</button><button id="export" class="small">📊 ESPORTA STORICO</button><button id="install" class="small hidden">Installa app</button><button id="wipeAll" class="small danger">⚠️ SVUOTA TUTTO</button></div></section><div id="list"></div><div class="foot">Registro Controlli · sincronizzazione Firebase</div></main>
+<main><section class="panel"><div class="filters"><div><label for="monthSelect">Mese</label><select id="monthSelect"></select></div><div><label for="yearSelect">Anno</label><select id="yearSelect"></select></div><div><label for="zone">Zona / giro</label><select id="zone"><option value="">Tutte le zone</option></select></div></div><div class="formrow"><label for="mainStreetSearch">Cerca via</label><input id="mainStreetSearch" type="search" placeholder="Scrivi il nome della via…"></div><div class="topbuttons" style="margin-top:10px"><button id="manageZones" class="small">Gestisci zone/giri</button><button id="export" class="small">📊 ESPORTA STORICO</button><button id="install" class="small hidden">Installa app</button><button id="wipeAll" class="small danger">⚠️ SVUOTA TUTTO</button></div></section><div id="list"></div><div class="foot">Registro Controlli · sincronizzazione Firebase</div></main>
 
 <dialog id="streetDialog"><h2 id="streetTitle">Nuova via</h2><form id="streetForm">
 <input type="hidden" id="streetId">
@@ -99,11 +99,20 @@ function taskRows(s){
  let san=s.sanificazione||{},cur=currentMonth();
  if(s.sanEnabled!==false){let due=normalizeMonth(san.due||`${san.year||new Date().getFullYear()}-01`);if(san.lastCompletedDue===cur)s.__rows.push({key:'SAN',label:'Sanificazione fossa',...san,due:cur,done:true,overdue:false});else{while(due.slice(0,4)<cur.slice(0,4))due=addMonths(due,12);if(due.slice(0,4)===cur.slice(0,4)&&due<=cur)s.__rows.push({key:'SAN',label:'Sanificazione fossa',...san,due,done:false,overdue:false})}}
  for(let t of (s.extraTasks||[])){let due=normalizeMonth(t.due);if(due&&due.slice(0,4)===cur.slice(0,4)&&due<=cur&&(!t.done||due===cur))s.__rows.push({...t,done:!!t.done,overdue:due<cur&&!t.done})}
- for(let type of ['BAT_AL','BAT_EM']){let t=s[type];if(t?.due)dueTask(s,type,type==='BAT_AL'?'Batterie allarme':'Batterie emergenza',t)}
+ for(let type of ['BAT_AL','BAT_EM']){
+  let t=s[type],due=normalizeMonth(t?.due),label=type==='BAT_AL'?'Batterie allarme':'Batterie emergenza';
+  if(!due)continue;
+  if(t?.lastCompletedMonth===cur){
+   rowsPush(s,{key:type,label,...t,due:normalizeMonth(t.lastCompletedDue)||cur,done:true,overdue:false});
+  }else if(!t?.lastCompletedMonth||due<=cur){
+   rowsPush(s,{key:type,label,...t,due,done:false,overdue:due<cur});
+  }
+ }
  return s.__rows.sort((a,b)=>Number(b.overdue)-Number(a.overdue)||a.due.localeCompare(b.due));
 }
 function render(){
- let z=$('zone').value,items=streets.filter(s=>!z||s.zone===z).map(s=>({s,rows:taskRows(s)})).filter(x=>x.rows.length);
+ let z=$('zone').value,q=($('mainStreetSearch')?.value||'').trim().toLocaleLowerCase('it');
+ let items=streets.filter(s=>(!z||s.zone===z)&&(!q||String(s.name||'').toLocaleLowerCase('it').includes(q))).map(s=>({s,rows:taskRows(s)})).filter(x=>x.rows.length);
  items.sort((a,b)=>Number(b.rows.some(t=>t.overdue))-Number(a.rows.some(t=>t.overdue))||a.s.name.localeCompare(b.s.name,'it'));
  $('list').innerHTML=items.length?items.map(({s,rows})=>`<article class="street"><div class="streethead"><div><div class="street-titleline"><h3 style="color:${catColor(s.category)}">${esc(s.name)}</h3><span class="street-extra">Comm. ${esc(s.commessa||'—')} · Matricola ${esc(s.matricola||'—')}</span></div><div class="muted">${esc(s.category||'Altro / Da definire')} · ${esc(s.zone||'Zona non assegnata')} · N° Comb. ${esc(s.combinatore||'—')}</div><div class="muted">${esc(s.notes||'')}</div></div><div class="actions"><button class="small" data-report="${s.id}">Report</button><button class="small" data-edit="${s.id}">✎ Modifica</button></div></div>${rows.map(t=>`<div class="task ${t.done?'done':''} ${t.overdue?'overdue-task':''}"><div style="min-width:0"><b class="${t.overdue&&t.key!=='SAN'?'overdue':''}">${esc(t.label)}</b><div class="meta">${t.key==='SAN'?'Annuale':'Scadenza: '+esc(t.due||'non impostata')}${t.description?'<br>'+esc(t.description):''}${t.done?' · Fatto il '+esc(t.completedDate||'')+' da '+esc(t.operatorName||''):''}</div></div><div class="actions">${t.done?'<button class="small" data-undo="'+s.id+'|'+t.key+'">Annulla</button>':'<button class="small donebtn" data-done="'+s.id+'|'+t.key+'">✓ FATTO</button>'}</div></div>`).join('')}</article>`).join(''):'<div class="empty">Nessuna lavorazione prevista o scaduta per questo mese.</div>';
 }
@@ -136,9 +145,16 @@ $('saveDone').onclick=async()=>{
  if(!pending)return;if(!operators.length){alert('Aggiungi prima almeno un operatore.');return}
  let {id,key}=pending,s=streets.find(x=>x.id===id),op=operators.find(x=>x.id===$('doneOperator').value),date=$('doneDate').value;if(!date){alert('Inserisci la data di completamento.');return}
  let desc=$('doneDescription').value.trim(),label=key==='SAN'?'Sanificazione fossa':key==='BAT_AL'?'Batterie allarme':key==='BAT_EM'?'Batterie emergenza':key.startsWith('EXTRA_')?'Manutenzione straordinaria':key;
- let record={streetId:id,streetName:s.name,category:s.category||'',key,label,description:desc,year:Number(date.slice(0,4)),completedDate:date,operatorId:op.id,operatorName:op.name};await addDoc(col('history'),record);
+ let record={streetId:id,streetName:s.name,category:s.category||'',key,label,description:desc,year:Number(date.slice(0,4)),completedDate:date,operatorId:op.id,operatorName:op.name};
+ if(key==='BAT_AL'||key==='BAT_EM'){
+  let months=key==='BAT_AL'?24:36,oldDue=normalizeMonth(s[key]?.due||date.slice(0,7)),completedMonth=date.slice(0,7);
+  let updated={...s[key],due:addMonths(completedMonth,months),lastCompletedDue:oldDue,lastCompletedMonth:completedMonth,description:desc,done:false,completedDate:date,operatorId:op.id,operatorName:op.name};
+  let batch=writeBatch(db);batch.set(doc(col('history')),record);batch.set(ref('streets',id),{[key]:updated},{merge:true});await batch.commit();
+ }else{
+  await addDoc(col('history'),record);
+ }
  if(key==='SAN'){let oldDue=normalizeMonth(s.sanificazione?.due||`${s.sanificazione?.year||date.slice(0,4)}-01`),due=addMonths(oldDue,12);await setDoc(ref('streets',id),{sanificazione:{...s.sanificazione,done:false,year:Number(due.slice(0,4)),due,lastCompletedDue:oldDue,completedDate:date,operatorId:op.id,operatorName:op.name}},{merge:true})}
- else if(key==='BAT_AL'||key==='BAT_EM'){let months=key==='BAT_AL'?24:36,oldDue=normalizeMonth(s[key]?.due||date.slice(0,7));await setDoc(ref('streets',id),{[key]:{...s[key],due:addMonths(oldDue,months),lastCompletedDue:oldDue,description:desc,done:false,completedDate:date,operatorId:op.id,operatorName:op.name}},{merge:true})}
+ else if(key==='BAT_AL'||key==='BAT_EM'){/* Storico e nuova scadenza salvati insieme nel batch. */}
  else if(key.startsWith('EXTRA_')){let arr=(s.extraTasks||[]).map(t=>t.key===key?{...t,done:true,description:desc,completedDate:date,operatorId:op.id,operatorName:op.name}:t);await setDoc(ref('streets',id),{extraTasks:arr},{merge:true})}
  else{let old=s.tasks?.[key]||{},oldDue=normalizeMonth(old.due||date.slice(0,7)),nextDue=addMonths(oldDue,12);await setDoc(ref('streets',id),{tasks:{...s.tasks,[key]:{...old,done:false,due:nextDue,lastCompletedDue:oldDue,operatorId:op.id,operatorName:op.name,completedDate:date}}},{merge:true})}
  $('doneDialog').close();pending=null
@@ -208,7 +224,7 @@ $('confirmWipe').onclick=async()=>{
 };
 $('export').onclick=async()=>{let y=new Date().getFullYear(),snap=await getDocs(col('history')),years=new Set([y]);snap.docs.forEach(d=>{if(d.data().year)years.add(Number(d.data().year))});$('exportYear').innerHTML=[...years].sort((a,b)=>b-a).map(v=>`<option>${v}</option>`).join('');$('exportDialog').showModal()};
 $('makeExport').onclick=async()=>{let year=Number($('exportYear').value),snap=await getDocs(col('history')),records=snap.docs.map(d=>d.data()).filter(r=>Number(r.year)===year&&r.key!=='ANAGRAFICA');let all=[...new Map([...streets.map(s=>[s.id,{streetId:s.id,streetName:s.name}]),...records.map(r=>[r.streetId,{streetId:r.streetId,streetName:r.streetName}])]).values()].sort((a,b)=>a.streetName.localeCompare(b.streetName,'it'));let rows=[['Via','Commessa','Matricola','Categoria','Lavorazione','Descrizione','Mese','Data completamento','Operatore']];for(let s of all){for(let r of records.filter(x=>x.streetId===s.streetId).sort((a,b)=>a.completedDate.localeCompare(b.completedDate))){let d=new Date(r.completedDate+'T12:00:00');rows.push([s.streetName,streets.find(x=>x.id===s.streetId)?.commessa||'',streets.find(x=>x.id===s.streetId)?.matricola||'',r.category||'',r.label||r.key,r.description||'',d.toLocaleString('it-IT',{month:'long'}),r.completedDate||'',r.operatorName||''])}}if(rows.length===1)rows.push(['Nessuna lavorazione completata nell’anno selezionato','','','','','','','','']);let wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);XLSX.utils.book_append_sheet(wb,ws,'Storico '+year);XLSX.writeFile(wb,'Storico_Registro_Controlli_'+year+'.xlsx');$('exportDialog').close()};
-$('zone').onchange=render;$('monthSelect').onchange=render;$('yearSelect').onchange=render;
+$('zone').onchange=render;$('monthSelect').onchange=render;$('yearSelect').onchange=render;$('mainStreetSearch').oninput=render;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('install').classList.remove('hidden')});$('install').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
